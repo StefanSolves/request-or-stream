@@ -1,0 +1,10 @@
+# binaries
+/bin/
+*.exe
+*.out
+
+# OS junk
+.DS_Store
+
+# NOTE: gen/ (the generated gRPC code) IS committed so `go build` works after
+# a fresh clone. Run `make generate` to regenerate it after editing the proto.

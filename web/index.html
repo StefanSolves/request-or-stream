@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>request-or-stream · one feed, three ways</title>
+<style>
+  :root{--bg:#0A0A0A;--card:#141D27;--mint:#54D6A6;--amber:#E0A83A;--body:#C9D2DC;--white:#F5F7FA;--dim:#8A94A0;--line:#26303b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--body);font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;padding:28px}
+  h1{color:var(--white);font-size:24px;margin:0 0 4px}
+  .sub{color:var(--dim);margin:0 0 24px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:900px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .card h2{font-size:15px;letter-spacing:.06em;text-transform:uppercase;margin:0 0 2px;color:var(--mint)}
+  .card.poll h2{color:var(--amber)}
+  .mode{color:var(--dim);font-size:13px;margin:0 0 16px}
+  .val{font:700 40px/1 'Courier New',monospace;color:var(--white)}
+  .row{display:flex;justify-content:space-between;margin-top:12px;font-size:13px;color:var(--dim)}
+  .row b{color:var(--body);font-weight:600}
+  .stale{color:var(--amber)}
+  .fresh{color:var(--mint)}
+  .note{max-width:900px;margin-top:20px;color:var(--dim);font-size:13px}
+  code{color:var(--mint)}
+</style>
+</head>
+<body>
+<h1>One feed, three ways</h1>
+<p class="sub">Same source. REST polls (a request). SSE pushes (a stream). gRPC pushes too — watch it in the terminal.</p>
+
+<div class="grid">
+  <div class="card poll">
+    <h2>REST poll</h2>
+    <p class="mode">GET /api/latest every 1000ms · a request</p>
+    <div class="val" id="poll-val">—</div>
+    <div class="row"><span>seq</span><b id="poll-seq">—</b></div>
+    <div class="row"><span>age when shown</span><b id="poll-age">—</b></div>
+    <div class="row"><span>requests sent</span><b id="poll-count">0</b></div>
+  </div>
+
+  <div class="card push">
+    <h2>SSE push</h2>
+    <p class="mode">GET /api/sse, one open connection · a stream</p>
+    <div class="val" id="sse-val">—</div>
+    <div class="row"><span>seq</span><b id="sse-seq">—</b></div>
+    <div class="row"><span>push latency</span><b id="sse-age">—</b></div>
+    <div class="row"><span>events received</span><b id="sse-count">0</b></div>
+  </div>
+</div>
+
+<p class="note">
+  Watch the gap: the REST card only changes when it next <em>asks</em>, so it's usually behind and
+  it fires a request every second whether anything changed or not. The SSE card updates the instant
+  the server produces a reading, over a single connection. The gRPC stream (run
+  <code>go run ./cmd/grpcclient</code>) behaves like SSE — the server pushes — but it's typed and binary.
+</p>
+
+<script>
+  // REST poll: ask on an interval, show how stale the answer already is.
+  let pollCount = 0;
+  async function poll(){
+    try{
+      const r = await fetch('/api/latest', {cache:'no-store'});
+      const d = await r.json();
+      pollCount++;
+      document.getElementById('poll-val').textContent = d.value.toFixed(3);
+      document.getElementById('poll-seq').textContent = d.seq;
+      const age = d.servedUnixMs - d.producedUnixMs;
+      document.getElementById('poll-age').textContent = age + 'ms old';
+      document.getElementById('poll-count').textContent = pollCount;
+    }catch(e){/* ignore */}
+  }
+  setInterval(poll, 1000);
+  poll();
+
+  // SSE push: one connection, server sends each reading as it happens.
+  let sseCount = 0;
+  const es = new EventSource('/api/sse');
+  es.onmessage = (ev) => {
+    const d = JSON.parse(ev.data);
+    sseCount++;
+    document.getElementById('sse-val').textContent = d.value.toFixed(3);
+    document.getElementById('sse-seq').textContent = d.seq;
+    const lat = Date.now() - d.producedUnixMs;
+    const el = document.getElementById('sse-age');
+    el.textContent = lat + 'ms';
+    el.className = lat < 150 ? 'fresh' : 'stale';
+    document.getElementById('sse-count').textContent = sseCount;
+  };
+</script>
+</body>
+</html>

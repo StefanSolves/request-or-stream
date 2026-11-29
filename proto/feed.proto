@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package feed.v1;
+
+option go_package = "github.com/StefanSolves/request-or-stream/gen/feedpb;feedpb";
+
+// A single reading from the shared live feed.
+message Reading {
+  int64 seq = 1;              // monotonically increasing sequence number
+  double value = 2;          // the value itself
+  int64 produced_unix_ms = 3; // when the server produced it (for latency)
+}
+
+message SubscribeRequest {}
+
+// Feed serves the same live source as a server stream.
+service Feed {
+  // Subscribe pushes a new Reading to the client as each one is produced.
+  rpc Subscribe(SubscribeRequest) returns (stream Reading);
+}
